@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>地権者マップ｜提供形態と価格の設計</title>
+<style>
+  :root{
+    --bg:#0e1014; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --ink:#e7ebf2; --sub:#9aa4b2; --mut:#6b7688;
+    --A:#37b28f; --B:#a071e8; --M:#e0a53c;
+    --good:#37b28f; --warn:#e0a53c; --bad:#e06c6c;
+    --accent:#5aa9e6;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Kaku Gothic ProN",Meiryo,sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .mono{font-family:"SF Mono",Consolas,"Roboto Mono",monospace}
+  header.top{
+    padding:20px 24px 14px; border-bottom:1px solid var(--line);
+    display:flex; flex-direction:column; gap:4px;
+  }
+  header.top h1{font-size:19px; margin:0; letter-spacing:.02em}
+  header.top p{margin:0; color:var(--sub); font-size:13px}
+  .wrap{display:grid; grid-template-columns:320px 1fr; gap:0; min-height:calc(100vh - 64px)}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr}}
+
+  /* ---- controls ---- */
+  .controls{padding:18px; border-right:1px solid var(--line); background:var(--panel)}
+  @media(max-width:860px){.controls{border-right:none; border-bottom:1px solid var(--line)}}
+  .grp{margin-bottom:22px}
+  .grp>label.h{display:block; font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.08em; margin-bottom:9px}
+
+  .models{display:flex; flex-direction:column; gap:8px}
+  .mbtn{
+    text-align:left; cursor:pointer; border:1px solid var(--line); background:var(--panel2);
+    color:var(--ink); border-radius:12px; padding:11px 12px; transition:.15s; display:flex; gap:10px; align-items:flex-start;
+  }
+  .mbtn:hover{border-color:#3a4150}
+  .mbtn .dot{width:11px; height:11px; border-radius:50%; margin-top:5px; flex:none}
+  .mbtn .mt{font-weight:600; font-size:14px}
+  .mbtn .ms{font-size:12px; color:var(--sub)}
+  .mbtn.sel{border-color:currentColor; box-shadow:0 0 0 1px currentColor inset}
+  .mbtn[data-m="A"].sel{color:var(--A)} .mbtn[data-m="B"].sel{color:var(--B)} .mbtn[data-m="M"].sel{color:var(--M)}
+  .mbtn.sel .mt{color:var(--ink)} .mbtn.sel .ms{color:var(--sub)}
+
+  .slider{margin-bottom:14px}
+  .slider .row{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:5px}
+  .slider .row .k{font-size:13px; color:var(--sub)}
+  .slider .row .v{font-size:14px; color:var(--ink)}
+  input[type=range]{width:100%; -webkit-appearance:none; height:5px; border-radius:5px; background:var(--panel2); outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:var(--accent); cursor:pointer; border:2px solid var(--bg)}
+  input[type=range]::-moz-range-thumb{width:16px; height:16px; border-radius:50%; background:var(--accent); cursor:pointer; border:2px solid var(--bg)}
+
+  .presets{display:flex; flex-wrap:wrap; gap:7px}
+  .preset{cursor:pointer; font-size:12px; padding:6px 10px; border-radius:20px; border:1px solid var(--line); background:transparent; color:var(--sub)}
+  .preset:hover{color:var(--ink); border-color:#3a4150}
+
+  /* ---- preview ---- */
+  .preview{padding:20px 24px; overflow:auto}
+  .hero{border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px; margin-bottom:18px; position:relative; overflow:hidden}
+  .hero .band{position:absolute; left:0; top:0; bottom:0; width:5px}
+  .hero h2{margin:0 0 2px; font-size:17px}
+  .hero .tag{font-size:12px; color:var(--sub)}
+  .hero .lead{margin:10px 0 0; font-size:13.5px; color:var(--sub)}
+
+  .cards{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:18px}
+  @media(max-width:620px){.cards{grid-template-columns:1fr}}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:13px 14px}
+  .card h3{margin:0 0 8px; font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.06em}
+  .kv{display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:3px 0}
+  .kv .k{color:var(--sub)} .kv .v{color:var(--ink); text-align:right}
+  .big{font-size:22px; font-weight:650}
+  .sub{font-size:12px; color:var(--mut)}
+
+  .meters .m{margin-bottom:10px}
+  .meters .m .row{display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:4px}
+  .meters .m .row .lbl{color:var(--sub)}
+  .meters .m .row .note{color:var(--mut); font-size:11.5px}
+  .bar{height:7px; border-radius:6px; background:var(--panel2); overflow:hidden}
+  .bar>span{display:block; height:100%; border-radius:6px; transition:width .3s}
+
+  .card:has(table.cmp){overflow-x:auto}
+  table.cmp{width:100%; min-width:520px; border-collapse:collapse; font-size:12.5px; margin-top:6px}
+  table.cmp th,table.cmp td{padding:8px 9px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top}
+  table.cmp th{color:var(--mut); font-weight:600; font-size:11.5px; letter-spacing:.04em}
+  table.cmp td.axis{color:var(--sub); white-space:nowrap}
+  table.cmp col.hl{background:rgba(90,169,230,.07)}
+  table.cmp th.hlA{color:var(--A)} table.cmp th.hlB{color:var(--B)} table.cmp th.hlM{color:var(--M)}
+
+  /* ---- memo ---- */
+  .memo{margin:8px 24px 28px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel)}
+  .memo .mh{display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--line)}
+  .memo .mh h3{margin:0; font-size:13px; color:var(--sub)}
+  .copy{cursor:pointer; border:1px solid var(--line); background:var(--panel2); color:var(--ink); border-radius:8px; padding:6px 14px; font-size:13px}
+  .copy:hover{border-color:#3a4150}
+  .memo pre{margin:0; padding:16px; white-space:pre-wrap; font-size:12.7px; color:var(--ink); font-family:"SF Mono",Consolas,"Roboto Mono",monospace; line-height:1.65}
+  .foot{color:var(--mut); font-size:11.5px; padding:0 24px 26px}
+  @media(prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>地権者マップ｜提供形態と価格の設計</h1>
+  <p>登記簿から地図をつくるツールを商品にする。3つの提供形態と、それぞれの推奨価格をまとめました。</p>
+</header>
+
+<div class="wrap">
+  <!-- CONTROLS -->
+  <div class="controls">
+    <div class="grp">
+      <label class="h">売り方（クリックで選ぶ）</label>
+      <div class="models" id="models">
+        <button class="mbtn" data-m="A"><span class="dot" style="background:var(--A)"></span><span><span class="mt">A. コピー納品</span><br><span class="ms">各社のGoogleに複製＋セットアップ代行</span></span></button>
+        <button class="mbtn" data-m="M"><span class="dot" style="background:var(--M)"></span><span><span class="mt">中間. 預からないSaaS</span><br><span class="ms">アプリは提供・データは各社のGoogleに置く</span></span></button>
+        <button class="mbtn" data-m="B"><span class="dot" style="background:var(--B)"></span><span><span class="mt">B. マルチテナントSaaS</span><br><span class="ms">全社ぶんを自社で運用・データも預かる</span></span></button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <label class="h">ざっくり試算</label>
+      <div class="slider">
+        <div class="row"><span class="k">顧客数</span><span class="v" id="vCust">3 社</span></div>
+        <input type="range" id="cust" min="1" max="50" step="1" value="3" aria-label="顧客数">
+      </div>
+      <div class="slider">
+        <div class="row"><span class="k">月額（1社あたり）</span><span class="v" id="vMon">15,000 円</span></div>
+        <input type="range" id="mon" min="0" max="50000" step="1000" value="15000" aria-label="1社あたり月額">
+      </div>
+      <div class="slider">
+        <div class="row"><span class="k">初期費（導入時・1社）</span><span class="v" id="vSet">200,000 円</span></div>
+        <input type="range" id="set" min="0" max="500000" step="10000" value="200000" aria-label="導入時の初期費（1社あたり）">
+      </div>
+    </div>
+
+    <div class="grp">
+      <label class="h">プリセット</label>
+      <div class="presets" id="presets">
+        <button class="preset" data-p="steady">堅実（A・少数）</button>
+        <button class="preset" data-p="mid">折衷（中間）</button>
+        <button class="preset" data-p="scale">拡大（B・多数）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PREVIEW -->
+  <div class="preview">
+    <div class="hero" id="hero">
+      <div class="band" id="band"></div>
+      <h2 id="hTitle"></h2>
+      <div class="tag" id="hTag"></div>
+      <p class="lead" id="hLead"></p>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>ざっくり試算</h3>
+        <div class="kv"><span class="k">月商（サブスク）</span><span class="v big" id="ecoMonthly"></span></div>
+        <div class="kv"><span class="k">年商（サブスク×12）</span><span class="v" id="ecoYearly"></span></div>
+        <div class="kv"><span class="k">導入時一括（顧客数ぶん）</span><span class="v" id="ecoSetup"></span></div>
+        <div class="sub" id="ecoNote" style="margin-top:8px"></div>
+        <div class="sub" style="margin-top:4px">※売上のみの試算。原価（AI従量費・インフラ・保守工数）は含みません。</div>
+      </div>
+      <div class="card meters" id="meters">
+        <h3>負担・特性（棒が長いほど大きい）</h3>
+      </div>
+    </div>
+
+    <div class="card" id="priceCard" style="margin-bottom:18px">
+      <h3>推奨価格帯（この形態の目安）</h3>
+      <div class="kv"><span class="k">初期費</span><span class="v" id="valSetup"></span></div>
+      <div class="kv"><span class="k">月額</span><span class="v" id="valMonthly"></span></div>
+      <div class="kv"><span class="k">AI従量費</span><span class="v" id="valAi"></span></div>
+      <div class="sub" id="valBasis" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h3>3案 早見表（選択中の列を強調）</h3>
+      <table class="cmp" id="cmp">
+        <colgroup><col><col id="colA"><col id="colM"><col id="colB"></colgroup>
+        <thead><tr><th>観点</th><th class="hlA">A. コピー納品</th><th class="hlM">中間. 預からないSaaS</th><th class="hlB">B. SaaS</th></tr></thead>
+        <tbody id="cmpBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- MEMO -->
+<div class="memo">
+  <div class="mh"><h3>提案サマリー（コピーして送れます）</h3><button class="copy" id="copyBtn">コピー</button></div>
+  <pre id="memo"></pre>
+</div>
+<div class="foot">
+  ※ 試算は目安で、実際の相場・工数を保証するものではありません。個人情報・権利の最終判断は専門家に確認してください。関係者限り（検索エンジン非掲載設定済み）。
+</div>
+
+<script>
+const yen = n => n.toLocaleString('ja-JP');
+const DATA = {
+  A:{ key:'A', color:'var(--A)', name:'A. コピー納品',
+    tag:'各社のGoogleに、今のツールのコピーを立てて渡す（作り直し不要）',
+    lead:'相手の会社のGoogleアカウントの中に、スプレッドシート＋GAS＋地図Webアプリのコピーを作る。データも鍵も各社のもの。当方は「複製・設定の代行と使い方の指導」を提供する。',
+    sell:'セットアップ代行＋操作指導＋（希望者に）保守サポート',
+    rebuild:'ほぼ不要（今のGAS＋スプレッドシートのまま）',
+    owner:'各社（自社Google内）',
+    info:'各社が負う（提供側は預からず軽い）',
+    maint:'各社ぶん個別。改修は全社に配り直す手間、版がばらつく',
+    billing:'初期費＋月額サポート。ただし更新配布は手作業になりがち',
+    scaleTxt:'頭数商売。1社ずつ手をかけるので数十社は重い',
+    partner:'低い（1人でも回せる）',
+    speedTxt:'速い。今すぐ1社目に当てられる',
+    weak:'コピーが各社に散る＝一元管理できない',
+    meters:{ dev:1, info:1, partner:1, scale:2, speed:5 },
+    econNote:'A は保守工数が顧客数にほぼ比例。数を追うより「少数に手厚く」が向く。',
+    pSetup:'15〜30万円 / 社（中心20万円）',
+    pMonthly:'5千〜2万円 / 社（保守・任意）',
+    pAi:'取り込み実費を転嫁（1件あたり約10円・原価4.5円）',
+    priceBasis:'kintone等の構築代行相場（小規模10〜数十万円）に準拠。売るのは複製・初期データ取り込み・操作指導のパッケージ。'
+  },
+  M:{ key:'M', color:'var(--M)', name:'中間. 預からないSaaS',
+    tag:'ちゃんとしたWebアプリ＋ログインは提供。データは各社のGoogleに置き、預からない',
+    lead:'一元的なWebアプリと各社ログインは用意する。ただし登記簿データは各社のGoogle（ドライブ等）に置き、AI鍵も各社のもの（BYOK）にして、自分のサーバーに個人情報を溜めない設計にする。BとAのいいとこ取りを狙う。',
+    sell:'ログインして使うWebアプリ（月額）。データは各社が保持',
+    rebuild:'中くらい（アプリ本体＋認証は作る。データストアは各社のGoogleを使う）',
+    owner:'各社（自社Google内）。こちらは「触るが溜めない」',
+    info:'中〜軽（自分のDBに個人情報を保存しない設計にできれば軽くできる）',
+    maint:'一元管理に寄せられる（アプリ本体は1つ）',
+    billing:'サブスクを組み込める（Stripe等）',
+    scaleTxt:'中〜高（Bに近い。コピー配布は不要）',
+    partner:'中（Bより軽いが、ちゃんとしたアプリなので開発力は要る）',
+    speedTxt:'中（Aより遅く、Bより速い）',
+    weak:'「預からない」を技術で成立させる設計が要る（各社Googleへの認可＝OAuthが絡み実装が複雑になりうる）',
+    meters:{ dev:3, info:2, partner:3, scale:3, speed:3 },
+    econNote:'中間は「一元運用でスケールしつつ、個人情報は預からない」を狙う折衷。設計の巧拙で責任の重さが変わる。',
+    pSetup:'5〜10万円 / 社',
+    pMonthly:'2〜3万円 / 社（ユーザー数無制限）',
+    pAi:'顧客の自前キー（BYOK）で各社が実費負担',
+    priceBasis:'会社単位・人数無制限で設定し、ID追加課金を嫌う現場に合わせる。検証期は月1.5万円から始め、実績と機能で3万円まで引き上げる。'
+  },
+  B:{ key:'B', color:'var(--B)', name:'B. マルチテナントSaaS',
+    tag:'1つのWebサービスを自社で運用し、全社にログインを配る（データも預かる）',
+    lead:'GAS＋スプレッドシートをやめ、普通のWebサービス（サーバー＋DB＋認証＋課金）に作り直す。各社はログインして使い、データはこちらのサーバーで会社ごとに分けて持つ。伸ばしやすいが、他社の個人情報を預かる責任が重い。',
+    sell:'ログインして使うWebサービス（月額サブスク）',
+    rebuild:'ほぼ全部（サーバー＋DB＋認証＋課金＋マルチテナント）',
+    owner:'こちら（サーバーで預かる）',
+    info:'こちらが全社ぶん負う（重い・漏洩時の報告義務も自分に）',
+    maint:'一元管理（1つ直せば全社に反映＝効率的）',
+    billing:'サブスクを組み込みやすい（Stripe等）',
+    scaleTxt:'高い。顧客数を伸ばしやすい',
+    partner:'高い（保守・インフラをパートナーが持つ前提で現実的）',
+    speedTxt:'遅い（作り直しに数週間〜数ヶ月）',
+    weak:'個人情報を預かる責任・初期投資・障害対応まで含む運用体制が要る',
+    meters:{ dev:4, info:4, partner:4, scale:5, speed:2 },
+    econNote:'B は一度作れば1社増やす限界コストが小さい。伸びる一方、個人情報と運用の責任が事業リスクの芯。',
+    pSetup:'0〜10万円 / 社（初期は薄く月額で回収）',
+    pMonthly:'3〜5万円 / 社（登記簿件数でプラン分け）',
+    pAi:'月額に内包（原価として管理）',
+    priceBasis:'SaaSの定石で初期費を抑え月額で回収する。登記簿件数でプランを分け、大口から自然に多く取る。'
+  }
+};
+const METER_DEFS = [
+  { key:'dev',     label:'作り直しの量',        tone:'warn', note:{1:'今のまま',2:'',3:'そこそこ',4:'ほぼ全部',5:'全部'} },
+  { key:'info',    label:'個人情報・運用の責任', tone:'bad',  note:{1:'各社が負う',2:'設計で軽くできる',3:'',4:'全社ぶん自分',5:''} },
+  { key:'partner', label:'パートナー依存度',    tone:'warn', note:{1:'1人で可',2:'',3:'あると安心',4:'ほぼ前提',5:''} },
+  { key:'scale',   label:'スケールしやすさ',    tone:'good', note:{1:'頭数商売',2:'頭数商売',3:'中',4:'高い',5:'とても高い'} },
+  { key:'speed',   label:'立ち上げの速さ',      tone:'good', note:{1:'',2:'遅い',3:'中',4:'',5:'今すぐ'} }
+];
+const CMP_ROWS = [
+  ['何を売るか','sell'],['作り直し','rebuild'],['データの持ち主','owner'],
+  ['個人情報の責任','info'],['保守','maint'],['課金','billing'],
+  ['初期費の目安','pSetup'],['月額の目安','pMonthly'],
+  ['スケール','scaleTxt'],['パートナー依存','partner'],['立ち上げ速度','speedTxt'],['弱点','weak']
+];
+const DEFAULTS = { model:'A', cust:3, mon:15000, set:200000 };
+const state = { ...DEFAULTS };
+const toneVar = t => t==='good'?'var(--good)':t==='bad'?'var(--bad)':'var(--warn)';
+
+function renderModels(){
+  document.querySelectorAll('.mbtn').forEach(b=>{
+    const sel=b.dataset.m===state.model;
+    b.classList.toggle('sel', sel);
+    b.setAttribute('aria-pressed', sel?'true':'false');
+  });
+}
+function renderHero(){
+  const d=DATA[state.model];
+  document.getElementById('band').style.background=d.color;
+  document.getElementById('hTitle').textContent=d.name;
+  document.getElementById('hTag').textContent=d.tag;
+  document.getElementById('hLead').textContent=d.lead;
+}
+function renderEcon(){
+  const monthly=state.cust*state.mon, yearly=monthly*12, setup=state.set*state.cust;
+  document.getElementById('ecoMonthly').textContent='¥'+yen(monthly);
+  document.getElementById('ecoYearly').textContent='¥'+yen(yearly);
+  document.getElementById('ecoSetup').textContent='¥'+yen(setup);
+  document.getElementById('ecoNote').textContent=DATA[state.model].econNote;
+}
+function renderMeters(){
+  const d=DATA[state.model], host=document.getElementById('meters');
+  host.querySelectorAll('.m').forEach(e=>e.remove());
+  METER_DEFS.forEach(def=>{
+    const val=d.meters[def.key], pct=(val/5*100);
+    const wrap=document.createElement('div'); wrap.className='m';
+    wrap.innerHTML=`<div class="row"><span class="lbl">${def.label}</span><span class="note">${def.note[val]||''}</span></div>
+      <div class="bar"><span style="width:${pct}%;background:${toneVar(def.tone)}"></span></div>`;
+    host.appendChild(wrap);
+  });
+}
+function renderPrice(){
+  const d=DATA[state.model];
+  document.getElementById('valSetup').textContent=d.pSetup;
+  document.getElementById('valMonthly').textContent=d.pMonthly;
+  document.getElementById('valAi').textContent=d.pAi;
+  document.getElementById('valBasis').textContent=d.priceBasis;
+}
+function renderCmp(){
+  const body=document.getElementById('cmpBody'); body.innerHTML='';
+  CMP_ROWS.forEach(([label,field])=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="axis">${label}</td><td>${DATA.A[field]}</td><td>${DATA.M[field]}</td><td>${DATA.B[field]}</td>`;
+    body.appendChild(tr);
+  });
+  ['A','M','B'].forEach(k=>document.getElementById('col'+k).classList.toggle('hl', k===state.model));
+}
+function renderMemo(){
+  const d=DATA[state.model];
+  const monthly=state.cust*state.mon, yearly=monthly*12, setup=state.set*state.cust;
+  const memo =
+`【地権者マップ 事業化：提供形態と価格の提案】
+
+提供形態：${d.name}
+- 何を売るか：${d.sell}
+- 開発の作り直し：${d.rebuild}
+- データの持ち主：${d.owner}
+- 個人情報の責任：${d.info}
+- 保守：${d.maint}
+- 立ち上げ：${d.speedTxt}
+
+推奨価格（目安）
+- 初期費：${d.pSetup}
+- 月額：${d.pMonthly}
+- AI従量費：${d.pAi}
+${d.priceBasis}
+
+試算（顧客${state.cust}社・月額${yen(state.mon)}円・初期${yen(state.set)}円で置いた場合）
+- 月商：約 ¥${yen(monthly)}
+- 年商（×12）：約 ¥${yen(yearly)}
+- 導入時一括（顧客数ぶん）：約 ¥${yen(setup)}
+　※売上のみの試算で、原価（AI従量費・インフラ・保守工数）は含みません。
+
+価格設定の考え方
+価格の根拠は削減される事務工数に置いています。登記簿から台帳・地図への二重入力は数千件規模で数十時間かかり、これが自動化されると月あたりの事務工数が大きく減ります。その削減額を基準に、一部を月額として設定しました。競合サービスの多くは料金を公開しておらず、機能ではなく削減効果で価格を説明できる領域です。
+
+相談したい論点
+1. 保守とインフラを、どちらがどこまで持つか
+2. 他社の登記簿（個人情報）を預かる責任をどう設計するか（預からない中間案を採るか）
+3. 課金・レベニューシェアの取り分と、AI従量費の負担者（顧客の自前キー＝BYOK案）
+4. まずAで1〜2社に当てて需要を確かめ、その後に中間かBへ進む段階戦略でよいか
+
+前提
+・現状はGoogleアカウント上の「スプレッドシート＋GAS＋地図Webアプリ」の1システムです。Aは複製、Bは作り直し、中間はその折衷にあたります。
+・登記簿は誰でも取得できますが、氏名・住所は公開由来でも個人情報にあたります。預かる側に管理責任が生じる点が3案の分かれ目です。`;
+  document.getElementById('memo').textContent=memo;
+}
+function updateAll(){ renderModels(); renderHero(); renderEcon(); renderMeters(); renderPrice(); renderCmp(); renderMemo(); }
+
+document.getElementById('models').addEventListener('click',e=>{
+  const b=e.target.closest('.mbtn'); if(!b) return; state.model=b.dataset.m; updateAll();
+});
+function bindSlider(id,key,fmt,out){
+  const el=document.getElementById(id);
+  el.addEventListener('input',()=>{ state[key]=+el.value; document.getElementById(out).textContent=fmt(+el.value); updateAll(); });
+}
+bindSlider('cust','cust',v=>v+' 社','vCust');
+bindSlider('mon','mon',v=>yen(v)+' 円','vMon');
+bindSlider('set','set',v=>yen(v)+' 円','vSet');
+
+const PRESETS={
+  steady:{model:'A',cust:3,mon:15000,set:200000},
+  mid:{model:'M',cust:10,mon:20000,set:80000},
+  scale:{model:'B',cust:30,mon:40000,set:50000}
+};
+document.getElementById('presets').addEventListener('click',e=>{
+  const b=e.target.closest('.preset'); if(!b) return;
+  Object.assign(state,PRESETS[b.dataset.p]);
+  document.getElementById('cust').value=state.cust; document.getElementById('vCust').textContent=state.cust+' 社';
+  document.getElementById('mon').value=state.mon; document.getElementById('vMon').textContent=yen(state.mon)+' 円';
+  document.getElementById('set').value=state.set; document.getElementById('vSet').textContent=yen(state.set)+' 円';
+  updateAll();
+});
+
+function flashCopied(){
+  const b=document.getElementById('copyBtn'); const t=b.dataset.label||'コピー';
+  b.textContent='コピーしました！'; setTimeout(()=>b.textContent=t,1400);
+}
+document.getElementById('copyBtn').dataset.label='コピー';
+document.getElementById('copyBtn').addEventListener('click',()=>{
+  const text=document.getElementById('memo').textContent;
+  const fallback=()=>{
+    const ta=document.createElement('textarea'); ta.value=text;
+    ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta);
+    ta.select(); try{document.execCommand('copy');}catch(e){} document.body.removeChild(ta); flashCopied();
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(flashCopied).catch(fallback);
+  } else { fallback(); }
+});
+
+updateAll();
+</script>
+</body>
+</html>
